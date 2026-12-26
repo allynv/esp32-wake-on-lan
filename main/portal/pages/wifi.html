@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<title>WiFi 配网</title>
+<link rel="stylesheet" href="/portal.css">
+<style>
+html{min-height:100%}
+body{
+  display:flex; align-items:center; justify-content:center;
+  min-height:100vh; min-height:100dvh;
+  padding:calc(24px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
+}
+.card{
+  width:100%; max-width:420px; padding:28px; margin:0;
+  border:1px solid rgba(226,232,240,.9); border-radius:24px;
+  box-shadow:0 24px 60px -24px rgba(30,64,175,.32), 0 10px 24px -16px rgba(15,23,42,.2);
+}
+.hero{display:flex; flex-direction:column; align-items:flex-start; gap:10px; margin-bottom:24px}
+.mark{
+  display:grid; place-items:center; width:48px; height:48px;
+  border-radius:15px; color:#fff;
+  background:linear-gradient(135deg,#3b82f6,#1d4ed8);
+  box-shadow:0 10px 24px -10px rgba(37,99,235,.8);
+}
+h1{margin:4px 0 0; font-size:25px; line-height:1.2; letter-spacing:-.02em}
+.field{margin-bottom:16px}
+.scan-row{display:flex; align-items:center; gap:10px}
+.scan-row select{
+  flex:1 1 auto; min-width:0; height:46px; padding:0 12px;
+  border:1px solid var(--line); border-radius:11px;
+  background:var(--soft); color:var(--text); font:inherit; font-size:15px;
+}
+.scan-row select:focus{outline:none; border-color:var(--primary); box-shadow:0 0 0 4px rgba(37,99,235,.12)}
+.scan-row .btn{flex:0 0 auto}
+select:disabled, input:disabled{opacity:.62; cursor:not-allowed}
+#password{height:50px}
+.current{
+  display:flex; align-items:center; gap:9px; width:100%; min-height:50px;
+  padding:0 14px; border:1px solid var(--line); border-radius:14px;
+  background:var(--soft); color:var(--text); font-size:15px;
+}
+.current-dot{flex:0 0 auto; width:8px; height:8px; border-radius:50%; background:#94a3b8}
+.current.online .current-dot{background:#22c55e; box-shadow:0 0 0 3px rgba(34,197,94,.14)}
+.current-ssid{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:650}
+.current-ip{margin-left:auto; flex:0 0 auto; color:var(--muted); font-size:12px; white-space:nowrap}
+.current.offline .current-ssid{font-weight:500; color:var(--muted)}
+.primary{
+  width:100%; min-height:50px; margin-top:4px; padding:13px 16px;
+  border:0; border-radius:14px;
+  background:linear-gradient(135deg,#3b82f6,#1d4ed8); color:#fff;
+  font:inherit; font-size:16px; font-weight:650; cursor:pointer;
+  box-shadow:0 12px 26px -12px rgba(37,99,235,.8);
+  transition:opacity .18s, transform .18s, box-shadow .18s;
+}
+.primary:hover:not(:disabled){transform:translateY(-1px)}
+.primary:active:not(:disabled){transform:translateY(0)}
+.primary:disabled{opacity:.48; cursor:not-allowed; box-shadow:none}
+.primary:focus-visible{outline:none; box-shadow:0 0 0 4px rgba(37,99,235,.14)}
+.back{margin-bottom:16px}
+@media (max-width:380px){
+  .card{padding:22px 18px; border-radius:20px}
+  h1{font-size:23px}
+  .hero{margin-bottom:20px}
+}
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation-duration:.001ms !important; transition-duration:.001ms !important}
+}
+</style>
+</head>
+<body>
+<main class="card">
+  <a class="back" href="/">← 返回管理首页</a>
+  <header class="hero">
+    <div class="mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <path d="M2 8.8a16 16 0 0 1 20 0"/>
+        <path d="M5.6 12.4a11 11 0 0 1 12.8 0"/>
+        <path d="M9.1 16a6 6 0 0 1 5.8 0"/>
+        <circle cx="12" cy="19" r="1" fill="currentColor" stroke="none"/>
+      </svg>
+    </div>
+    <h1>WiFi 配网</h1>
+    <p class="hint">选择 2.4 GHz WiFi 并输入密码。</p>
+  </header>
+  <div class="field">
+    <span class="label">当前已连接 WiFi</span>
+    <div class="current" id="current-wifi">
+      <span class="current-dot" aria-hidden="true"></span>
+      <span class="current-ssid" id="current-ssid">读取中…</span>
+      <span class="current-ip" id="current-ip"></span>
+    </div>
+  </div>
+  <div class="field">
+    <label class="label" for="wifi-select">选择 WiFi</label>
+    <div class="scan-row">
+      <select id="wifi-select" disabled>
+        <option value="">尚未扫描</option>
+      </select>
+      <button type="button" class="btn" id="scan-button">扫描</button>
+    </div>
+  </div>
+  <div class="field">
+    <label class="label" for="password">密码</label>
+    <input id="password" type="password" maxlength="64" placeholder="开放网络请留空" autocomplete="off" autocapitalize="none" spellcheck="false">
+  </div>
+  <button type="button" class="primary" id="connect" disabled>连接</button>
+  <div class="status" id="status" role="status" aria-live="polite" hidden>
+    <span class="spinner" id="status-spinner" hidden></span>
+    <span id="status-text"></span>
+  </div>
+</main>
+<script src="/portal.js"></script>
+<script>
+(function () {
+  var portal = window.xcorePortal;
+  var select = document.getElementById('wifi-select');
+  var scanButton = document.getElementById('scan-button');
+  var password = document.getElementById('password');
+  var connect = document.getElementById('connect');
+  var status = document.getElementById('status');
+  var statusText = document.getElementById('status-text');
+  var statusSpinner = document.getElementById('status-spinner');
+  var currentWifi = document.getElementById('current-wifi');
+  var currentSsid = document.getElementById('current-ssid');
+  var currentIp = document.getElementById('current-ip');
+  var selected = '';
+  var busy = '';
+  var listReady = false;
+  var currentBusy = false;
+
+  function setStatus(text, kind, spinning) {
+    status.hidden = !text;
+    status.className = 'status' + (kind ? ' ' + kind : '');
+    statusText.textContent = text || '';
+    statusSpinner.hidden = !spinning;
+  }
+
+  function resetOptions(label) {
+    listReady = false;
+    selected = '';
+    select.textContent = '';
+    var option = document.createElement('option');
+    option.value = '';
+    option.textContent = label;
+    select.appendChild(option);
+    select.value = '';
+  }
+
+  function setBusy(mode) {
+    busy = mode;
+    var locked = mode !== '';
+    scanButton.disabled = locked;
+    select.disabled = locked || !listReady;
+    password.disabled = mode === 'connect' || mode === 'done';
+    connect.disabled = locked || !selected;
+    connect.textContent = mode === 'connect' ? '正在连接…' : '连接';
+  }
+
+  function refreshCurrent() {
+    if (currentBusy) return;
+    currentBusy = true;
+    portal.fetchState().then(function (state) {
+      var wifi = (state && state.wifi) || {};
+      if (wifi.connected) {
+        var name = wifi.ssid_hex
+          ? portal.decodeHexSsid(wifi.ssid_hex) : '';
+        name = name || '已连接';
+        currentWifi.className = 'current online';
+        currentSsid.textContent = name;
+        currentSsid.title = name;
+        currentIp.textContent = wifi.ip || '';
+      } else {
+        currentWifi.className = 'current offline';
+        currentSsid.textContent = '未连接';
+        currentSsid.title = '';
+        currentIp.textContent = '';
+      }
+    }).catch(function () {
+      currentWifi.className = 'current offline';
+      currentSsid.textContent = '读取失败';
+      currentSsid.title = '';
+      currentIp.textContent = '';
+    }).finally(function () {
+      currentBusy = false;
+    });
+  }
+
+  function renderOptions(listing) {
+    resetOptions('请选择 WiFi');
+    listing.forEach(function (hex) {
+      var ssid = portal.decodeHexSsid(hex);
+      if (!ssid) return;
+      var option = document.createElement('option');
+      option.value = ssid;
+      option.textContent = ssid;
+      select.appendChild(option);
+    });
+    listReady = select.options.length > 1;
+    if (!listReady) {
+      resetOptions('未发现可用 WiFi，请重试');
+      setStatus('未发现可用 WiFi，请再次点击扫描重试。', '', false);
+    } else {
+      setStatus('', '', false);
+    }
+  }
+
+  function scan() {
+    if (busy) return;
+    resetOptions('正在扫描附近 WiFi…');
+    setStatus('正在扫描附近 WiFi…', '', true);
+    setBusy('scan');
+    portal.request('/api/scan', {}, 12000).then(portal.readResult)
+      .then(function (listing) {
+        if (!Array.isArray(listing)) throw new Error('scan');
+        renderOptions(listing);
+      }).catch(function () {
+        resetOptions('扫描失败，请重试');
+        setStatus('扫描失败，请再次点击扫描重试。', 'error', false);
+      }).finally(function () {
+        setBusy('');
+      });
+  }
+
+  function submit() {
+    if (busy || !selected) return;
+    setBusy('connect');
+    setStatus('正在连接，请稍候…', '', true);
+    portal.postJSON('/api/connect', {
+      ssid: selected,
+      password: password.value
+    }, 30000).then(function (result) {
+      setBusy('done');
+      setStatus('已连接，IP：' + (result.ip || '') + '。热点将在约 5 秒后关闭。', 'ok', false);
+    }).catch(function (error) {
+      setBusy('');
+      setStatus(error && error.server
+        ? (error.message || '连接失败，请检查密码和信号后重试。')
+        : '无法连接设备，请确认仍连着配网热点后重试。', 'error', false);
+    });
+  }
+
+  scanButton.addEventListener('click', scan);
+  connect.addEventListener('click', submit);
+  select.addEventListener('change', function () {
+    selected = select.value;
+    setBusy(busy);
+  });
+  password.addEventListener('keydown', function (event) {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      submit();
+    }
+  });
+  setBusy('');
+  setStatus('', '', false);
+  refreshCurrent();
+  setInterval(refreshCurrent, 5000);
+})();
+</script>
+</body>
+</html>

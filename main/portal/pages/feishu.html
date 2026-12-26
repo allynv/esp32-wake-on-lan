@@ -1,0 +1,468 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<title>飞书绑定</title>
+<link rel="stylesheet" href="/portal.css">
+<style>
+.wrap{max-width:560px}
+.field{margin-bottom:14px}
+.check{display:flex;align-items:center;gap:9px;font-size:14px;margin-bottom:16px}
+.check input{width:18px;height:18px;accent-color:var(--primary)}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:4px}
+.kv{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #eef2f7;font-size:13px}
+.kv:last-child{border-bottom:0}
+.kv span:first-child{color:var(--muted);flex:0 0 auto}
+.kv span:last-child{text-align:right;word-break:break-word}
+.kv .bad{color:var(--bad)}
+.kv .retry{color:var(--muted)}
+.bot-row{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap;margin-top:12px}
+.bot-info{flex:1 1 220px;min-width:0}
+.bot-hint{margin:10px 0 0;color:var(--muted);font-size:12px;line-height:1.55}
+.bot-qr{
+  flex:0 0 auto; min-width:170px; min-height:170px; display:flex;
+  align-items:center; justify-content:center; padding:8px;
+  border:1px solid var(--line); border-radius:13px; background:#fff;
+  color:var(--muted); font-size:12px; text-align:center;
+}
+.bot-qr canvas{display:block;max-width:100%;height:auto;image-rendering:pixelated}
+.reg-qr{min-width:200px;min-height:200px}
+.tabs{
+  display:flex; gap:4px; margin-bottom:18px; padding:4px;
+  border:1px solid var(--line); border-radius:13px; background:var(--soft);
+}
+.tab{
+  flex:1 1 0; min-height:40px; padding:8px 10px; border:0; border-radius:10px;
+  background:transparent; color:var(--muted); font:inherit; font-size:14px;
+  font-weight:650; cursor:pointer;
+}
+.tab:hover{color:var(--text)}
+.tab.active{
+  color:var(--primary-dark); background:#fff;
+  box-shadow:0 4px 12px -8px rgba(15,23,42,.35);
+}
+.tab:focus-visible{
+  outline:none; box-shadow:0 0 0 4px rgba(37,99,235,.14);
+}
+.tab-panel > h2{margin-top:0}
+.tab-panel form{margin-top:14px}
+@media (max-width:420px){body{padding:18px 12px 30px}.card{padding:15px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="back" href="/">← 返回管理首页</a>
+  <div class="topbar">
+    <div>
+      <h1>飞书绑定</h1>
+      <p class="hint">首次使用可扫码选择已有机器人或创建机器人并自动绑定；也可切换到“手动”填写凭据。</p>
+    </div>
+    <span class="badge">设置模式</span>
+  </div>
+
+  <section class="card" id="binding-card">
+    <div class="tabs" role="tablist" aria-label="飞书绑定方式">
+      <button class="tab active" id="tab-scan" type="button" role="tab" aria-selected="true" aria-controls="panel-scan">授权</button>
+      <button class="tab" id="tab-manual" type="button" role="tab" aria-selected="false" aria-controls="panel-manual">手动</button>
+    </div>
+
+    <div class="tab-panel" id="panel-scan" role="tabpanel" aria-labelledby="tab-scan">
+      <div id="register-flow">
+        <h2>扫码选择或创建并绑定机器人</h2>
+        <p class="hint">用手机飞书扫码或点击链接，登录后选择工作区，选择已有机器人或创建新机器人。ESP32 会自动取得凭据、发送欢迎消息并完成绑定。</p>
+        <div class="bot-row">
+          <div class="bot-info">
+            <a class="btn primary" id="register-link" target="_blank" rel="noopener noreferrer" hidden>在飞书中打开授权页面</a>
+            <p class="bot-hint" id="register-hint">正在生成二维码…</p>
+            <p class="bot-hint">手机需要能够访问飞书；设置热点本身不提供互联网。二维码过期后可重新生成。</p>
+          </div>
+          <div class="bot-qr reg-qr" id="register-qr" aria-label="飞书选择或创建机器人二维码">正在生成…</div>
+        </div>
+        <div class="status error" id="register-status" role="status" aria-live="polite" hidden>
+          <span id="register-status-text"></span>
+        </div>
+        <div class="actions">
+          <button class="btn" id="register-restart" type="button" hidden>重新生成二维码</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="tab-panel" id="panel-manual" role="tabpanel" aria-labelledby="tab-manual" hidden>
+      <h2>手动填写</h2>
+      <p class="hint">手动填写已有机器人的 App ID、App Secret 和手机号。</p>
+      <form id="feishu-form">
+        <label class="check">
+          <input id="feishu-enabled" type="checkbox">
+          <span>启用飞书远程唤醒</span>
+        </label>
+        <div class="field">
+          <label class="label" for="feishu-app-id">App ID</label>
+          <input id="feishu-app-id" type="text" maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="cli_xxx">
+        </div>
+        <div class="field">
+          <label class="label" for="feishu-secret">App Secret</label>
+          <input id="feishu-secret" type="password" maxlength="128" autocomplete="new-password" autocapitalize="none" spellcheck="false" placeholder="请输入 App Secret">
+        </div>
+        <div class="field">
+          <label class="label" for="feishu-mobile">我的手机号</label>
+          <input id="feishu-mobile" type="text" maxlength="32" autocomplete="off" placeholder="用于向机器人单聊绑定">
+        </div>
+        <div class="actions">
+          <button class="btn primary" id="feishu-save" type="submit">保存并绑定</button>
+        </div>
+      </form>
+      <div class="status" id="action-status" role="status" aria-live="polite" hidden>
+        <span id="action-text"></span>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" id="bot-card" hidden>
+    <h2>打开飞书机器人</h2>
+    <p class="hint">机器人绑定后可扫码或点击链接打开单聊。</p>
+    <div class="bot-row">
+      <div class="bot-info">
+        <a class="btn primary" id="bot-link" target="_blank" rel="noopener noreferrer" hidden>在飞书中打开机器人</a>
+        <p class="bot-hint">该入口只打开会话，不会改变设备绑定状态。手机需要能够访问飞书；设置热点本身不提供互联网。</p>
+      </div>
+      <div class="bot-qr" id="bot-qr" aria-label="飞书机器人二维码"></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>状态</h2>
+    <p class="hint">接收方式为飞书长连接。</p>
+    <div class="kv"><span>WiFi</span><span id="wifi-status">读取中…</span></div>
+    <div class="kv"><span>绑定状态</span><span id="feishu-status">读取中…</span></div>
+    <div class="kv"><span>当前 App ID</span><span id="status-app-id">—</span></div>
+    <div class="kv"><span>最近通信</span><span id="last-check">—</span></div>
+    <div class="kv"><span>最近唤醒</span><span id="last-wake">—</span></div>
+    <div class="kv"><span>最近错误</span><span id="feishu-error">—</span></div>
+    <div class="kv" id="rebind-row" hidden>
+      <span>更换机器人</span>
+      <button class="btn small" id="feishu-rebind" type="button">重新绑定</button>
+    </div>
+    <div class="status" id="state-status" role="status" aria-live="polite" hidden>
+      <span id="state-text"></span>
+    </div>
+  </section>
+</div>
+<script src="/portal.js"></script>
+<script src="/qrcode.js"></script>
+<script src="/botlink.js"></script>
+<script>
+(function () {
+  var form = document.getElementById('feishu-form');
+  var enabled = document.getElementById('feishu-enabled');
+  var appId = document.getElementById('feishu-app-id');
+  var secret = document.getElementById('feishu-secret');
+  var mobile = document.getElementById('feishu-mobile');
+  var saveButton = document.getElementById('feishu-save');
+  var rebindButton = document.getElementById('feishu-rebind');
+  var bindingCard = document.getElementById('binding-card');
+  var tabScan = document.getElementById('tab-scan');
+  var tabManual = document.getElementById('tab-manual');
+  var panelScan = document.getElementById('panel-scan');
+  var panelManual = document.getElementById('panel-manual');
+  var registerLink = document.getElementById('register-link');
+  var registerQr = document.getElementById('register-qr');
+  var registerHint = document.getElementById('register-hint');
+  var registerStatus = document.getElementById('register-status');
+  var registerStatusText = document.getElementById('register-status-text');
+  var registerRestart = document.getElementById('register-restart');
+  var actionStatus = document.getElementById('action-status');
+  var actionText = document.getElementById('action-text');
+  var stateStatus = document.getElementById('state-status');
+  var stateText = document.getElementById('state-text');
+  var wifiStatus = document.getElementById('wifi-status');
+  var feishuStatus = document.getElementById('feishu-status');
+  var statusAppId = document.getElementById('status-app-id');
+  var rebindRow = document.getElementById('rebind-row');
+  var lastCheck = document.getElementById('last-check');
+  var lastWake = document.getElementById('last-wake');
+  var feishuError = document.getElementById('feishu-error');
+  var initialized = false;
+  var formDirty = false;
+  var stateBusy = false;
+  var busy = false;
+  var registrationAutoStarted = false;
+  var registrationBusy = false;
+  var registrationRenderedUrl = '';
+  var activeTab = 'scan';
+  var portal = window.xcorePortal;
+
+  function showAction(text, kind) {
+    actionStatus.hidden = !text;
+    actionStatus.className = 'status' + (kind ? ' ' + kind : '');
+    actionText.textContent = text || '';
+  }
+
+  function showState(text) {
+    stateStatus.hidden = !text;
+    stateStatus.className = 'status error';
+    stateText.textContent = text || '';
+  }
+
+  function activateTab(name) {
+    var scan = name !== 'manual';
+    activeTab = scan ? 'scan' : 'manual';
+    panelScan.hidden = !scan;
+    panelManual.hidden = scan;
+    tabScan.classList.toggle('active', scan);
+    tabManual.classList.toggle('active', !scan);
+    tabScan.setAttribute('aria-selected', scan ? 'true' : 'false');
+    tabManual.setAttribute('aria-selected', scan ? 'false' : 'true');
+  }
+
+  function showRegisterStatus(text, kind) {
+    registerStatus.hidden = !text;
+    registerStatus.className = 'status' + (kind ? ' ' + kind : ' error');
+    registerStatusText.textContent = text || '';
+  }
+
+  function safeVerificationUrl(value) {
+    if (!value) return false;
+    try {
+      var parsed = new URL(value);
+      if (parsed.protocol !== 'https:') return false;
+      var host = parsed.hostname.toLowerCase();
+      return host === 'feishu.cn' ||
+        (host.length > 10 && host.slice(-10) === '.feishu.cn');
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function startRegistration() {
+    if (registrationBusy) return;
+    registrationBusy = true;
+    registrationAutoStarted = true;
+    registerRestart.disabled = true;
+    portal.postJSON('/api/feishu/register/start', undefined, 8000)
+      .then(function () {
+        refreshState();
+      }).catch(function (error) {
+        showRegisterStatus(error.message || String(error), 'error');
+        registerRestart.hidden = false;
+      }).finally(function () {
+        registrationBusy = false;
+        registerRestart.disabled = false;
+      });
+  }
+
+  function updateRegistration(registration, feishu) {
+    if (feishu && feishu.bound) {
+      bindingCard.hidden = true;
+      return;
+    }
+    bindingCard.hidden = false;
+    registration = registration || {};
+    var appId = feishu && feishu.app_id ? String(feishu.app_id).trim() : '';
+    var state = registration.state || 'idle';
+    var url = registration.url ? String(registration.url) : '';
+    var error = registration.error ? String(registration.error) : '';
+    var code = registration.user_code ? String(registration.user_code) : '';
+    var minutes = Math.ceil((registration.expires_in || 0) / 60);
+
+    if (state === 'waiting' && url) {
+      if (!safeVerificationUrl(url)) {
+        registerLink.hidden = true;
+        registerLink.removeAttribute('href');
+        registerQr.textContent = '';
+        registrationRenderedUrl = '';
+        registerRestart.hidden = false;
+        registerHint.textContent = '设备返回的授权地址无效，请重新生成二维码。';
+        showRegisterStatus('授权地址格式不正确', 'error');
+        return;
+      }
+      registerLink.hidden = false;
+      registerLink.href = url;
+      registerRestart.hidden = true;
+      registerHint.textContent = '请用飞书扫码或点击链接，登录后选择工作区，选择已有机器人或创建新机器人。' +
+        (code ? '授权码：' + code + '。' : '') +
+        (minutes > 0 ? '约 ' + minutes + ' 分钟内有效。' : '');
+      if (registrationRenderedUrl !== url) {
+        registrationRenderedUrl = url;
+        if (typeof window.xcoreRenderQr === 'function') {
+          window.xcoreRenderQr(registerQr, url);
+        } else {
+          registerQr.textContent = '二维码库未加载';
+        }
+      }
+      showRegisterStatus(
+        error ? '查询授权状态失败，设备会自动重试：' + error : '',
+        'error');
+      return;
+    }
+    if (state === 'error' || state === 'expired') {
+      registerLink.hidden = true;
+      registerLink.removeAttribute('href');
+      registerQr.textContent = '';
+      registrationRenderedUrl = '';
+      registerRestart.hidden = false;
+      registerHint.textContent = state === 'expired'
+        ? '二维码已过期，请重新生成。'
+        : '机器人授权未完成。';
+      showRegisterStatus(
+        error || (state === 'expired' ? '二维码已过期，请重新生成' : '机器人授权失败'),
+        'error');
+      return;
+    }
+    if (state === 'authorized') {
+      registerLink.hidden = true;
+      registerLink.removeAttribute('href');
+      registerQr.textContent = '';
+      registrationRenderedUrl = '';
+      registerRestart.hidden = true;
+      registerHint.textContent = '机器人已授权，正在完成绑定…';
+      showRegisterStatus(error || '已取得机器人凭据', 'ok');
+      return;
+    }
+
+    registerLink.hidden = true;
+    registerLink.removeAttribute('href');
+    registerQr.textContent = '正在生成二维码…';
+    registrationRenderedUrl = '';
+    registerHint.textContent = '正在向飞书申请创建机器人的二维码…';
+    registerRestart.hidden = true;
+    showRegisterStatus(error, 'error');
+    if (state === 'idle' && !registrationAutoStarted && !appId) {
+      startRegistration();
+    }
+  }
+
+  function refreshState() {
+    if (stateBusy) return;
+    stateBusy = true;
+    portal.fetchState().then(function (state) {
+      showState('');
+      var wifi = state.wifi || {};
+      var feishu = state.feishu || {};
+      var registration = state.registration || {};
+      wifiStatus.textContent = wifi.connected ? '已连接 · ' + (wifi.ip || '') : '未连接';
+      if (!feishu.app_id &&
+          (registration.state === 'starting' || registration.state === 'waiting')) {
+        feishuStatus.textContent = '等待扫码选择或创建机器人';
+      } else {
+        feishuStatus.textContent = portal.stateLabel(feishu.state) +
+          (feishu.enabled ? (feishu.bound ? ' · 已绑定' : ' · 未绑定') : '');
+      }
+      lastCheck.textContent = portal.formatTime(feishu.last_check);
+      lastWake.textContent = portal.formatTime(feishu.last_wake);
+      statusAppId.textContent = feishu.app_id || '—';
+      rebindRow.hidden = !feishu.bound;
+      var errorInfo = portal.feishuErrorInfo(feishu);
+      feishuError.textContent = errorInfo.text || '—';
+      feishuError.className = errorInfo.retry
+        ? 'retry' : (errorInfo.text ? 'bad' : '');
+      secret.placeholder = feishu.has_secret
+        ? '已保存，留空保持原值'
+        : '请输入 App Secret';
+      if (!initialized || !formDirty) {
+        enabled.checked = !!feishu.enabled;
+        appId.value = feishu.app_id || '';
+        mobile.value = feishu.mobile || '';
+        initialized = true;
+      }
+      if (typeof window.xcoreUpdateBotEntry === 'function') {
+        window.xcoreUpdateBotEntry({
+          app_id: appId.value.trim() || feishu.app_id || ''
+        });
+      }
+      updateRegistration(registration, feishu);
+    }).catch(function (error) {
+      showState(error.message || String(error));
+    }).finally(function () {
+      stateBusy = false;
+    });
+  }
+
+  function save() {
+    if (busy) return;
+    busy = true;
+    saveButton.disabled = true;
+    rebindButton.disabled = true;
+    portal.postJSON('/api/feishu', {
+      enabled: enabled.checked,
+      app_id: appId.value.trim(),
+      app_secret: secret.value,
+      mobile: mobile.value.trim()
+    }, 8000).then(function () {
+      secret.value = '';
+      formDirty = false;
+      showAction('已保存，正在绑定；请在飞书里确认欢迎消息。', 'ok');
+      refreshState();
+    }).catch(function (error) {
+      showAction(error.message || String(error), 'error');
+    }).finally(function () {
+      busy = false;
+      saveButton.disabled = false;
+      rebindButton.disabled = false;
+    });
+  }
+
+  function rebind() {
+    if (busy) return;
+    if (!window.confirm('这会清除当前飞书配置，并重新生成选择或创建机器人的二维码。确定继续？')) {
+      return;
+    }
+    busy = true;
+    saveButton.disabled = true;
+    rebindButton.disabled = true;
+    portal.postJSON('/api/feishu/rebind', undefined, 8000)
+      .then(function () {
+        enabled.checked = false;
+        appId.value = '';
+        secret.value = '';
+        mobile.value = '';
+        formDirty = false;
+        registrationAutoStarted = true;
+        activateTab('scan');
+        bindingCard.hidden = false;
+        showAction('', '');
+        showState('');
+        refreshState();
+        if (bindingCard) {
+          try {
+            bindingCard.scrollIntoView({behavior: 'smooth', block: 'start'});
+          } catch (error) {
+            bindingCard.scrollIntoView();
+          }
+        }
+      }).catch(function (error) {
+        showAction(error.message || String(error), 'error');
+      }).finally(function () {
+        busy = false;
+        saveButton.disabled = false;
+        rebindButton.disabled = false;
+      });
+  }
+
+  form.addEventListener('submit', function (event) {
+    event.preventDefault();
+    save();
+  });
+  form.addEventListener('input', function () {
+    formDirty = true;
+  });
+  form.addEventListener('change', function () {
+    formDirty = true;
+  });
+  appId.addEventListener('input', function () {
+    if (typeof window.xcoreUpdateBotEntry === 'function') {
+      window.xcoreUpdateBotEntry({app_id: appId.value.trim()});
+    }
+  });
+  registerRestart.addEventListener('click', startRegistration);
+  tabScan.addEventListener('click', function () { activateTab('scan'); });
+  tabManual.addEventListener('click', function () { activateTab('manual'); });
+  rebindButton.addEventListener('click', rebind);
+  activateTab('scan');
+  refreshState();
+  setInterval(refreshState, 2000);
+})();
+</script>
+</body>
+</html>

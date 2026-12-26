@@ -1,0 +1,101 @@
+menu "XCore WiFi Provisioning"
+
+    config XCORE_WIFI_AP_SSID
+        string "SoftAP SSID"
+        default "esp32-xcode"
+        help
+            Exact SSID of the provisioning hotspot. It must be 1-32 bytes and
+            is used without adding a MAC-address suffix. The same value is
+            used as the STA DHCP hostname.
+
+    config XCORE_WIFI_AP_PASSWORD
+        string "SoftAP password"
+        default ""
+        help
+            Password for the provisioning hotspot (WPA2-PSK). It must be set
+            explicitly to a deployment-unique value of 8-63 printable ASCII
+            characters. Empty, too short, non-ASCII, or the legacy default
+            value will prevent the provisioning hotspot from starting (fail
+            closed). This is the setup password, never the user's WiFi
+            password.
+
+    config XCORE_WIFI_TX_POWER_DBM
+        int "Maximum WiFi transmit power (dBm)"
+        range 2 20
+        default 10
+        help
+            Upper limit for STA and SoftAP transmit power. The default keeps
+            current peaks low enough for boards with weak 3.3 V supplies. Raise
+            it if a longer range is needed, but verify the supply can handle the
+            extra peak current without triggering brownout resets.
+
+    config XCORE_WIFI_BUTTON_GPIO
+        int "BOOT button GPIO"
+        range 0 48
+        default 0
+        help
+            GPIO connected to the active-low BOOT button. Holding it for the
+            configured long-press time opens the provisioning portal.
+
+    config XCORE_WIFI_BUTTON_LONG_PRESS_MS
+        int "BOOT long-press time (ms)"
+        range 1000 10000
+        default 3000
+        help
+            How long the BOOT button must be held to open the provisioning
+            portal on an already configured device.
+
+    config XCORE_SETUP_IDLE_TIMEOUT_SEC
+        int "Setting hotspot idle timeout (seconds)"
+        range 60 3600
+        default 600
+        help
+            The provisioning hotspot closes automatically after this many
+            seconds without a request from an authenticated setup client.
+            Press and hold BOOT to open it again. The portal pages poll every
+            two seconds while open, which keeps the hotspot alive.
+
+endmenu
+
+menu "XCore Wake-on-LAN"
+
+    config XCORE_WOL_SEND_REPEAT
+        int "Magic packet send count"
+        range 1 10
+        default 3
+        help
+            Number of magic packets sent for each wake request. The packets
+            are sent 100 ms apart.
+
+    config XCORE_FEISHU_WS_TASK_STACK
+        int "Feishu WebSocket task stack (bytes)"
+        range 4096 16384
+        default 8192
+        help
+            Stack size for the Feishu WebSocket task that owns the
+            long-lived TLS connection to Feishu.
+
+    config XCORE_FEISHU_WS_BUFFER_BYTES
+        int "Feishu WebSocket buffer (bytes)"
+        range 1024 8192
+        default 4096
+        help
+            Maximum bytes read per WebSocket transport read. Larger Feishu
+            frames are assembled from multiple reads by the application.
+
+    config XCORE_FEISHU_PROTOCOL_SELFTEST
+        bool "Run Feishu pbbp2 protocol self-test at boot"
+        default n
+        help
+            Encode/decode known pbbp2 frames at boot and log the result.
+            This is a development aid; keep it disabled for normal use.
+
+    config XCORE_FEISHU_SNTP_SERVER
+        string "SNTP server"
+        default "ntp.aliyun.com"
+        help
+            NTP server used to set the clock before making HTTPS requests to
+            Feishu. The clock is needed for TLS certificate validation and for
+            the bounded history catch-up window after a reconnect.
+
+endmenu

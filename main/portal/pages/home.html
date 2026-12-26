@@ -1,0 +1,634 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<title>XCore 管理</title>
+<link rel="stylesheet" href="/portal.css">
+<style>
+.status-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.status-box{padding:12px;border-radius:12px;background:var(--soft);border:1px solid var(--line)}
+.status-box .name{display:block;color:var(--muted);font-size:12px;margin-bottom:5px}
+.status-box .value{display:block;font-size:14px;line-height:1.45;word-break:break-word}
+.nav{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0 4px}
+.device-list{display:flex;flex-direction:column;gap:10px;margin-top:14px}
+.device{
+  display:flex;gap:10px;align-items:flex-start;justify-content:space-between;
+  padding:12px;border:1px solid var(--line);border-radius:13px;background:#fff;
+}
+.device-main{min-width:0}
+.device-name{display:block;font-weight:700;word-break:break-word}
+.device-meta{display:block;margin-top:3px;color:var(--muted);font-size:12px;word-break:break-all}
+.device-actions{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.form-row{display:grid;grid-template-columns:1.3fr 1.2fr .7fr;gap:10px}
+.field{min-width:0}
+.form-actions{display:flex;gap:10px;margin-top:12px}
+.feishu-error{color:var(--bad);font-size:13px;line-height:1.45;margin-top:8px;word-break:break-word}
+.feishu-error.retry{color:var(--muted)}
+.card-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:10px}
+.card-head h2{margin:0}
+.info-section{margin-top:16px}
+.info-section:first-child{margin-top:0}
+.info-title{margin:0 0 8px;font-size:13px;font-weight:700;color:#475569}
+.info-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.info-item{min-width:0;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}
+.info-label{display:block;margin-bottom:3px;color:var(--muted);font-size:11px;line-height:1.35}
+.info-value{display:block;font-size:13px;line-height:1.45;word-break:break-word;font-variant-numeric:tabular-nums}
+.timezone-form{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 14px;padding-bottom:12px;border-bottom:1px solid #eef2f7}
+.timezone-form .label{margin:0}
+.timezone-form select{
+  height:36px;padding:0 10px;border:1px solid var(--line);border-radius:10px;
+  background:var(--soft);color:var(--text);font:inherit;font-size:13px;
+}
+.timezone-form .btn{min-height:36px;padding:7px 12px;font-size:13px}
+.timezone-form .muted{font-size:12px}
+@media (max-width:620px){
+  .status-grid{grid-template-columns:1fr}
+  .info-grid{grid-template-columns:1fr}
+  .form-row{grid-template-columns:1fr}
+  .device{flex-direction:column}
+  .device-actions{justify-content:flex-start}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <div>
+      <h1>管理首页</h1>
+      <p class="hint">设置模式下可用；退出后热点关闭，设备回到家庭 WiFi 继续运行。</p>
+    </div>
+    <span class="badge">设置模式</span>
+  </div>
+
+  <section class="card">
+    <h2>运行状态</h2>
+    <div class="status-grid">
+      <div class="status-box">
+        <span class="name">WiFi</span>
+        <span class="value" id="wifi-status">读取中…</span>
+      </div>
+      <div class="status-box">
+        <span class="name">飞书</span>
+        <span class="value" id="feishu-status">读取中…</span>
+        <span class="muted" id="feishu-time"></span>
+        <div class="feishu-error" id="feishu-error" hidden></div>
+      </div>
+    </div>
+    <div class="status" id="state-error" role="status" aria-live="polite" hidden>
+      <span id="state-error-text"></span>
+    </div>
+    <div class="nav">
+      <a class="btn primary" href="/wifi">WiFi 配置</a>
+      <a class="btn" href="/feishu">飞书绑定</a>
+      <button class="btn danger" id="exit-button" type="button">退出设置模式</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>唤醒设备</h2>
+    <p class="hint">最多 16 台；序号以当前列表为准。删除设备后，后续设备的序号会前移。</p>
+    <form id="device-form">
+      <input type="hidden" id="device-id">
+      <div class="form-row">
+        <div class="field">
+          <label class="label" for="device-name">名称</label>
+          <input id="device-name" type="text" maxlength="32" placeholder="例如：书房台式机" autocomplete="off">
+        </div>
+        <div class="field">
+          <label class="label" for="device-mac">MAC 地址</label>
+          <input id="device-mac" type="text" maxlength="17" placeholder="AA:BB:CC:DD:EE:FF" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        </div>
+        <div class="field">
+          <label class="label" for="device-port">端口</label>
+          <input id="device-port" type="number" min="1" max="65535" value="9">
+        </div>
+      </div>
+      <div class="form-actions">
+        <button class="btn primary" id="device-submit" type="submit">添加设备</button>
+        <button class="btn" id="device-cancel" type="button" hidden>取消修改</button>
+      </div>
+    </form>
+    <div class="status" id="action-status" role="status" aria-live="polite" hidden>
+      <span id="action-text"></span>
+    </div>
+    <div class="device-list" id="device-list"></div>
+  </section>
+
+  <section class="card" id="board-card">
+    <div class="card-head">
+      <h2>开发板信息</h2>
+      <span class="muted" id="board-updated">读取中…</span>
+    </div>
+    <form class="timezone-form" id="timezone-form">
+      <label class="label" for="timezone-offset">时区</label>
+      <select id="timezone-offset" aria-label="设备时区"></select>
+      <button class="btn small primary" id="timezone-save" type="submit">保存</button>
+      <span class="muted" id="timezone-status" role="status" aria-live="polite"></span>
+    </form>
+    <div id="board-content">
+      <p class="hint">正在读取开发板信息…</p>
+    </div>
+    <div class="status error" id="board-status" role="status" aria-live="polite" hidden>
+      <span id="board-status-text"></span>
+    </div>
+  </section>
+</div>
+<script src="/portal.js"></script>
+<script>
+(function () {
+  var stateError = document.getElementById('state-error');
+  var stateErrorText = document.getElementById('state-error-text');
+  var wifiStatus = document.getElementById('wifi-status');
+  var feishuStatus = document.getElementById('feishu-status');
+  var feishuTime = document.getElementById('feishu-time');
+  var feishuError = document.getElementById('feishu-error');
+  var actionStatus = document.getElementById('action-status');
+  var actionText = document.getElementById('action-text');
+  var deviceList = document.getElementById('device-list');
+  var form = document.getElementById('device-form');
+  var deviceId = document.getElementById('device-id');
+  var deviceName = document.getElementById('device-name');
+  var deviceMac = document.getElementById('device-mac');
+  var devicePort = document.getElementById('device-port');
+  var deviceSubmit = document.getElementById('device-submit');
+  var deviceCancel = document.getElementById('device-cancel');
+  var exitButton = document.getElementById('exit-button');
+  var boardContent = document.getElementById('board-content');
+  var boardUpdated = document.getElementById('board-updated');
+  var boardStatus = document.getElementById('board-status');
+  var boardStatusText = document.getElementById('board-status-text');
+  var timezoneForm = document.getElementById('timezone-form');
+  var timezoneOffset = document.getElementById('timezone-offset');
+  var timezoneSave = document.getElementById('timezone-save');
+  var timezoneStatus = document.getElementById('timezone-status');
+  var devices = [];
+  var stateBusy = false;
+  var boardBusy = false;
+  var submitBusy = false;
+  var timezoneDirty = false;
+  var timezoneSaving = false;
+  var portal = window.xcorePortal;
+
+  function showAction(text, kind) {
+    actionStatus.hidden = !text;
+    actionStatus.className = 'status' + (kind ? ' ' + kind : '');
+    actionText.textContent = text || '';
+  }
+
+  function showStateError(text) {
+    stateError.hidden = !text;
+    stateError.className = 'status error';
+    stateErrorText.textContent = text || '';
+  }
+
+  function formatBytes(value) {
+    var n = Number(value);
+    if (!isFinite(n) || n <= 0) return '—';
+    if (n >= 1024 * 1024) {
+      return parseFloat((n / (1024 * 1024)).toFixed(2)) + ' MB';
+    }
+    if (n >= 1024) {
+      return parseFloat((n / 1024).toFixed(1)) + ' KB';
+    }
+    return Math.round(n) + ' B';
+  }
+
+  function formatUptime(value) {
+    var total = Number(value);
+    if (!isFinite(total) || total < 0) return '—';
+    total = Math.floor(total);
+    var days = Math.floor(total / 86400);
+    total %= 86400;
+    var hours = Math.floor(total / 3600);
+    total %= 3600;
+    var minutes = Math.floor(total / 60);
+    var seconds = total % 60;
+    var parts = [];
+    if (days) parts.push(days + ' 天');
+    if (hours) parts.push(hours + ' 小时');
+    if (minutes) parts.push(minutes + ' 分');
+    if (seconds || !parts.length) parts.push(seconds + ' 秒');
+    return parts.join(' ');
+  }
+
+  function formatUtcOffset(minutes) {
+    var value = Number(minutes);
+    if (!isFinite(value)) return 'UTC';
+    var sign = value < 0 ? '-' : '+';
+    var total = Math.abs(value);
+    var hours = Math.floor(total / 60);
+    var mins = total % 60;
+    return 'UTC' + sign + (hours < 10 ? '0' : '') + hours + ':' +
+      (mins < 10 ? '0' : '') + mins;
+  }
+
+  function buildTimezoneOptions() {
+    for (var minutes = -12 * 60; minutes <= 14 * 60; minutes += 30) {
+      var option = document.createElement('option');
+      option.value = String(minutes);
+      option.textContent = formatUtcOffset(minutes);
+      timezoneOffset.appendChild(option);
+    }
+    timezoneOffset.value = '480';
+  }
+
+  function renderBoard(board) {
+    board = board || {};
+    var hw = board.hardware || {};
+    var fw = board.firmware || {};
+    var mem = board.memory || {};
+    var nvs = mem.nvs || {};
+    var net = board.network || {};
+    var time = board.time || {};
+    var temp = board.temperature || {};
+    var diag = board.diagnostics || {};
+
+    var psram = hw.psram_enabled
+      ? formatBytes(hw.psram_bytes) + ' 已启用'
+      : (hw.psram_present ? '未启用（芯片支持）' : '未启用');
+
+    var appValue = '—';
+    var appTotal = Number(fw.app_partition_bytes) || 0;
+    var appImage = Number(fw.app_image_bytes) || 0;
+    var appFree = Number(fw.app_free_bytes) || 0;
+    if (appTotal > 0) {
+      if (appImage > 0) {
+        var freePercent = Math.round(appFree / appTotal * 100);
+        appValue = formatBytes(appImage) + ' / ' + formatBytes(appTotal) +
+          '（剩余 ' + freePercent + '%）';
+      } else {
+        appValue = formatBytes(appTotal) + ' 总量';
+      }
+    }
+
+    var nvsTotal = Number(nvs.total_entries) || 0;
+    var nvsValue = nvsTotal > 0
+      ? (Number(nvs.used_entries) || 0) + ' / ' + nvsTotal +
+        '（空闲 ' + (Number(nvs.free_entries) || 0) + '）'
+      : '—';
+
+    var ssid = portal.decodeHexSsid(net.ssid_hex);
+    var resetParts = [];
+    if (Array.isArray(diag.reset_counts)) {
+      diag.reset_counts.forEach(function (item) {
+        if (item && item.reason) {
+          resetParts.push(item.reason + ' ' + (Number(item.count) || 0) + ' 次');
+        }
+      });
+    }
+
+    var taskFields = [];
+    if (Array.isArray(diag.tasks)) {
+      diag.tasks.forEach(function (task) {
+        if (task && task.name) {
+          taskFields.push([
+            '任务栈 · ' + task.name,
+            formatBytes(task.free_stack_bytes) + ' 空闲'
+          ]);
+        }
+      });
+    }
+    if (!taskFields.length) taskFields.push(['任务栈余量', '—']);
+
+    boardContent.textContent = '';
+
+    function addSection(title, fields) {
+      var section = document.createElement('div');
+      section.className = 'info-section';
+      var heading = document.createElement('h3');
+      heading.className = 'info-title';
+      heading.textContent = title;
+      section.appendChild(heading);
+      var grid = document.createElement('div');
+      grid.className = 'info-grid';
+      fields.forEach(function (field) {
+        var item = document.createElement('div');
+        item.className = 'info-item';
+        var label = document.createElement('span');
+        label.className = 'info-label';
+        label.textContent = field[0];
+        var value = document.createElement('span');
+        value.className = 'info-value';
+        value.textContent = field[1] || '—';
+        item.appendChild(label);
+        item.appendChild(value);
+        grid.appendChild(item);
+      });
+      section.appendChild(grid);
+      boardContent.appendChild(section);
+    }
+
+    addSection('硬件', [
+      ['芯片型号', hw.chip],
+      ['修订版本', hw.revision],
+      ['核心数', hw.cores ? hw.cores + ' 个' : '—'],
+      ['CPU 频率', hw.cpu_mhz ? hw.cpu_mhz + ' MHz' : '—'],
+      ['Flash', formatBytes(hw.flash_bytes)],
+      ['PSRAM', psram],
+      ['STA MAC', hw.sta_mac],
+      ['AP MAC', hw.ap_mac]
+    ]);
+
+    addSection('固件与运行', [
+      ['项目', fw.project],
+      ['固件版本', fw.version],
+      ['构建时间', ((fw.build_date || '') + ' ' + (fw.build_time || '')).trim()],
+      ['ESP-IDF', fw.idf_version],
+      ['应用分区', appValue],
+      ['运行时间', formatUptime(fw.uptime_s)],
+      ['上次复位原因', fw.reset_reason]
+    ]);
+
+    addSection('内存与存储', [
+      ['空闲堆', formatBytes(mem.free_heap)],
+      ['历史最小空闲堆', formatBytes(mem.min_free_heap)],
+      ['最大连续块', formatBytes(mem.largest_free_block)],
+      ['NVS 条目', nvsValue],
+      ['NVS 命名空间', nvs.namespaces !== undefined ? nvs.namespaces + ' 个' : '—']
+    ]);
+
+    addSection('网络', [
+      ['WiFi', net.connected ? '已连接' : '未连接'],
+      ['当前 SSID', ssid],
+      ['IP', net.ip],
+      ['网关', net.gateway],
+      ['信号强度', net.connected && Number(net.rssi) < 0
+        ? net.rssi + ' dBm' : '—'],
+      ['信道', net.connected && Number(net.channel) > 0
+        ? String(net.channel) : '—'],
+      ['设置热点客户端', (Number(net.ap_clients) || 0) + ' 个']
+    ]);
+
+    addSection('对时与温度', [
+      ['SNTP', time.synced ? '已对时' : '未对时'],
+      ['设备时间（本地）', time.local_time],
+      ['SNTP 服务器', time.sntp_server],
+      ['芯片温度', temp.valid && temp.celsius !== null &&
+        temp.celsius !== undefined
+        ? Number(temp.celsius).toFixed(1) + ' °C' : '—']
+    ]);
+
+    var advancedFields = [
+      ['累计启动', diag.boot_count !== undefined
+        ? diag.boot_count + ' 次' : '—'],
+      ['复位原因统计', resetParts.length ? resetParts.join('、') : '—']
+    ].concat(taskFields);
+    addSection('高级诊断', advancedFields);
+  }
+
+  function refreshState() {
+    if (stateBusy) return;
+    stateBusy = true;
+    portal.fetchState().then(function (state) {
+      showStateError('');
+      wifiStatus.textContent = state.wifi && state.wifi.connected
+        ? '已连接 · ' + (state.wifi.ip || '')
+        : '未连接';
+      var feishu = state.feishu || {};
+      feishuStatus.textContent = portal.stateLabel(feishu.state) +
+        (feishu.enabled ? (feishu.bound ? ' · 已绑定' : ' · 未绑定') : '');
+      feishuTime.textContent = '通信 ' + portal.formatTime(feishu.last_check) +
+        ' · 唤醒 ' + portal.formatTime(feishu.last_wake);
+      var errorInfo = portal.feishuErrorInfo(feishu);
+      feishuError.hidden = !errorInfo.text;
+      feishuError.textContent = errorInfo.text;
+      feishuError.className = errorInfo.retry
+        ? 'feishu-error retry' : 'feishu-error';
+    }).catch(function (error) {
+      showStateError(error.message || String(error));
+    }).finally(function () {
+      stateBusy = false;
+    });
+  }
+
+  function updateTimezoneSelection(time) {
+    if (!time || time.offset_minutes === undefined) return;
+    if (timezoneDirty || timezoneSaving) return;
+    var value = String(time.offset_minutes);
+    if (timezoneOffset.value !== value) timezoneOffset.value = value;
+  }
+
+  function saveTimezone() {
+    if (timezoneSaving) return;
+    var offset = Number(timezoneOffset.value);
+    if (!isFinite(offset)) return;
+    timezoneSaving = true;
+    timezoneSave.disabled = true;
+    timezoneOffset.disabled = true;
+    timezoneStatus.textContent = '保存中…';
+    portal.postJSON('/api/timezone', {offset_minutes: offset}, 8000)
+      .then(function () {
+        timezoneDirty = false;
+        timezoneStatus.textContent = '已保存';
+        refreshBoard();
+      }).catch(function (error) {
+        timezoneStatus.textContent = error.message || String(error);
+      }).finally(function () {
+        timezoneSaving = false;
+        timezoneSave.disabled = false;
+        timezoneOffset.disabled = false;
+      });
+  }
+
+  function refreshBoard() {
+    if (boardBusy) return;
+    boardBusy = true;
+    portal.request('/api/board', {}, 8000).then(portal.readResult)
+      .then(function (result) {
+        if (!result.board) {
+          throw new Error('读取开发板信息失败');
+        }
+        boardStatus.hidden = true;
+        renderBoard(result.board);
+        updateTimezoneSelection(result.board.time);
+        boardUpdated.textContent = '更新于 ' + new Date().toLocaleTimeString();
+      }).catch(function (error) {
+        boardUpdated.textContent = '读取失败';
+        boardStatus.hidden = false;
+        boardStatus.className = 'status error';
+        boardStatusText.textContent = error.message || String(error);
+      }).finally(function () {
+        boardBusy = false;
+      });
+  }
+
+  function resetForm() {
+    deviceId.value = '';
+    deviceName.value = '';
+    deviceMac.value = '';
+    devicePort.value = '9';
+    deviceSubmit.textContent = '添加设备';
+    deviceCancel.hidden = true;
+    deviceName.focus();
+  }
+
+  function renderDevices() {
+    deviceList.textContent = '';
+    if (!devices.length) {
+      var empty = document.createElement('p');
+      empty.className = 'hint';
+      empty.textContent = '还没有设备，请先在上方添加。';
+      deviceList.appendChild(empty);
+      return;
+    }
+    devices.forEach(function (device, index) {
+      var row = document.createElement('div');
+      row.className = 'device';
+      var main = document.createElement('div');
+      main.className = 'device-main';
+      var name = document.createElement('span');
+      name.className = 'device-name';
+      name.textContent = (index + 1) + '. ' + device.name;
+      var meta = document.createElement('span');
+      meta.className = 'device-meta';
+      meta.textContent = device.mac + ' · 端口 ' + device.port;
+      main.appendChild(name);
+      main.appendChild(meta);
+
+      var actions = document.createElement('div');
+      actions.className = 'device-actions';
+      var edit = document.createElement('button');
+      edit.type = 'button';
+      edit.className = 'btn small';
+      edit.textContent = '编辑';
+      edit.addEventListener('click', function () { editDevice(device.id); });
+      var wake = document.createElement('button');
+      wake.type = 'button';
+      wake.className = 'btn small';
+      wake.textContent = '测试唤醒';
+      wake.addEventListener('click', function () { wakeDevice(device.id); });
+      var remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'btn small danger';
+      remove.textContent = '删除';
+      remove.addEventListener('click', function () { removeDevice(device.id); });
+      actions.appendChild(edit);
+      actions.appendChild(wake);
+      actions.appendChild(remove);
+
+      row.appendChild(main);
+      row.appendChild(actions);
+      deviceList.appendChild(row);
+    });
+  }
+
+  function refreshDevices() {
+    return portal.request('/api/devices', {}, 8000).then(portal.readResult)
+      .then(function (result) {
+        devices = Array.isArray(result.items) ? result.items : [];
+        renderDevices();
+      }).catch(function (error) {
+        showAction(error.message || String(error), 'error');
+      });
+  }
+
+  function findDevice(id) {
+    for (var i = 0; i < devices.length; i++) {
+      if (devices[i].id === id) return devices[i];
+    }
+    return null;
+  }
+
+  function editDevice(id) {
+    var device = findDevice(id);
+    if (!device) return;
+    deviceId.value = String(device.id);
+    deviceName.value = device.name;
+    deviceMac.value = device.mac;
+    devicePort.value = String(device.port);
+    deviceSubmit.textContent = '保存修改';
+    deviceCancel.hidden = false;
+    deviceName.focus();
+    showAction('', '');
+  }
+
+  function removeDevice(id) {
+    var device = findDevice(id);
+    if (!device) return;
+    if (!window.confirm('确定删除「' + device.name + '」？')) return;
+    portal.postJSON('/api/devices/delete', {id: id}, 8000)
+      .then(function () {
+        if (deviceId.value === String(id)) resetForm();
+        showAction('已删除设备', 'ok');
+        return refreshDevices();
+      }).catch(function (error) {
+        showAction(error.message || String(error), 'error');
+      });
+  }
+
+  function wakeDevice(id) {
+    var device = findDevice(id);
+    portal.postJSON('/api/wake', {id: id}, 10000)
+      .then(function (result) {
+        var name = device ? device.name : '';
+        showAction('已发送 ' + result.packets + ' 个魔术包 → ' + name +
+          '（' + result.target + ':' + result.port + '）', 'ok');
+      }).catch(function (error) {
+        showAction((device ? '唤醒 ' + device.name + ' 失败：' : '') +
+          (error.message || String(error)), 'error');
+      });
+  }
+
+  function submitDevice(event) {
+    event.preventDefault();
+    if (submitBusy) return;
+    var port = Number(devicePort.value);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      showAction('端口需在 1–65535 之间', 'error');
+      return;
+    }
+    var payload = {
+      name: deviceName.value.trim(),
+      mac: deviceMac.value.trim(),
+      port: port
+    };
+    if (deviceId.value !== '') payload.id = Number(deviceId.value);
+    submitBusy = true;
+    deviceSubmit.disabled = true;
+    portal.postJSON('/api/devices', payload, 8000)
+      .then(function () {
+        showAction(payload.id ? '设备已修改' : '设备已添加', 'ok');
+        resetForm();
+        return refreshDevices();
+      }).catch(function (error) {
+        showAction(error.message || String(error), 'error');
+      }).finally(function () {
+        submitBusy = false;
+        deviceSubmit.disabled = false;
+      });
+  }
+
+  function exitSetup() {
+    exitButton.disabled = true;
+    portal.postJSON('/api/setup/close', undefined, 5000)
+      .then(function () {
+        showStateError('正在退出设置模式，热点即将关闭…');
+      }).catch(function (error) {
+        exitButton.disabled = false;
+        showStateError(error.message || String(error));
+      });
+  }
+
+  form.addEventListener('submit', submitDevice);
+  deviceCancel.addEventListener('click', function () { resetForm(); });
+  exitButton.addEventListener('click', exitSetup);
+  timezoneForm.addEventListener('submit', function (event) {
+    event.preventDefault();
+    saveTimezone();
+  });
+  timezoneOffset.addEventListener('change', function () {
+    timezoneDirty = true;
+    timezoneStatus.textContent = '';
+  });
+  buildTimezoneOptions();
+  refreshDevices();
+  refreshState();
+  refreshBoard();
+  setInterval(refreshState, 2000);
+  setInterval(refreshBoard, 5000);
+})();
+</script>
+</body>
+</html>

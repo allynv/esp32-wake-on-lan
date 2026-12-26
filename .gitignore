@@ -1,0 +1,11 @@
+# ESP-IDF build output
+build/
+managed_components/
+
+# Local configuration; sdkconfig may contain credentials such as the SoftAP password
+sdkconfig
+sdkconfig.old
+
+# Local editor / tooling
+.vscode/
+*.log

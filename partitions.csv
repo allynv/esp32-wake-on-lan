@@ -1,0 +1,6 @@
+# Name,   Type, SubType, Offset,  Size, Flags
+# Preserve the original MicroPython layout; vfs starts at 0x200000.
+nvs,      data, nvs,      0x9000,  0x6000,
+phy,      data, phy,      0xF000,  0x1000,
+factory,  app,  factory,  0x10000, 0x1F0000,
+vfs,      data, fat,      0x200000, 0x600000,
